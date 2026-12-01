@@ -10,6 +10,8 @@ import {
   Infinity as InfinityIcon,
   Layers,
   Lock,
+  Maximize2,
+  Minimize2,
   Palette,
   Pause,
   Play,
@@ -27,6 +29,7 @@ import {
   PWAInstallButton,
 } from './components/PWAInstallBanner';
 import { auth, googleProvider } from './firebase';
+import { useViewportLayout } from './hooks/useViewportLayout';
 import { ACHIEVEMENTS, SKINS } from './game/catalog';
 import {
   fetchTopLeaderboard,
@@ -82,6 +85,8 @@ export default function App() {
 
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
   const [showIOSGuideManual, setShowIOSGuideManual] = useState(false);
+  const { isTouchDevice, isLandscapeShort, isFullscreen, canFullscreen, toggleFullscreen } =
+    useViewportLayout();
   const [selectedMode, setSelectedMode] = useState<GameMode>('campaign');
   const [selectedStartLevel, setSelectedStartLevel] = useState<number>(0);
 
@@ -710,15 +715,23 @@ export default function App() {
   const nextLevel = LEVELS[hud.levelIndex + 1];
   const muted = !profile.settings.soundEnabled;
 
+  const isMobileLandscapeGame = isTouchDevice && isLandscapeShort && hud.gameState === 'PLAYING';
+
   return (
-    <div className="min-h-[100dvh] bg-[#060913] text-slate-100 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div className="min-h-[100dvh] bg-[#060913] text-slate-100 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Top HUD & Navigation Bar */}
       <header className="w-full border-b border-slate-800/80 bg-[#090e1c]/95 shrink-0">
-        <div className="max-w-[980px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div
+          className={`max-w-[980px] mx-auto px-3 sm:px-4 flex items-center justify-between gap-x-3 gap-y-1.5 ${
+            isLandscapeShort ? 'py-1 flex-nowrap' : 'py-2 flex-wrap'
+          }`}
+        >
           <button
             type="button"
             onClick={() => engineRef.current?.returnToTitle()}
-            className="order-1 font-display text-lg sm:text-xl font-bold tracking-wider text-amber-400 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`order-1 font-display font-bold tracking-wider text-amber-400 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isLandscapeShort ? 'text-base' : 'text-lg sm:text-xl'
+            }`}
           >
             DX-KIRICI
           </button>
@@ -726,6 +739,21 @@ export default function App() {
           {/* Functional Header Controls */}
           <div className="order-2 md:order-3 flex items-center gap-1.5 shrink-0">
             <PWAInstallButton onOpenGuideModal={() => setShowIOSGuideManual(true)} />
+            {canFullscreen && (
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
+                title={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
+                className="inline-flex items-center justify-center p-1.5 sm:p-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 text-slate-300" aria-hidden="true" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleOpenModal('cloud')}
@@ -737,7 +765,9 @@ export default function App() {
               }`}
             >
               <Cloud className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden sm:inline">{user ? 'Bulut' : 'Giriş'}</span>
+              {!isLandscapeShort && (
+                <span className="hidden sm:inline">{user ? 'Bulut' : 'Giriş'}</span>
+              )}
             </button>
 
             <button
@@ -748,7 +778,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Settings className="w-4 h-4 text-slate-300" aria-hidden="true" />
-              <span className="hidden md:inline">Ayarlar</span>
+              {!isLandscapeShort && <span className="hidden md:inline">Ayarlar</span>}
             </button>
 
             <button
@@ -775,12 +805,12 @@ export default function App() {
                 {hud.gameState === 'PAUSED' ? (
                   <>
                     <Play className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                    <span className="hidden sm:inline">Devam</span>
+                    {!isLandscapeShort && <span className="hidden sm:inline">Devam</span>}
                   </>
                 ) : (
                   <>
                     <Pause className="w-4 h-4 text-amber-400" aria-hidden="true" />
-                    <span className="hidden sm:inline">Duraklat</span>
+                    {!isLandscapeShort && <span className="hidden sm:inline">Duraklat</span>}
                   </>
                 )}
               </button>
@@ -789,9 +819,17 @@ export default function App() {
 
           {/* Dynamic 1P vs 2P HUD Telemetry */}
           {hud.mode === 'versus2p' && hud.gameState !== 'TITLE_MENU' ? (
-            <div className="order-3 md:order-2 w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-800/70 md:border-t-0 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-5 gap-y-1 text-xs sm:text-sm">
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-amber-300 font-semibold">1. Oyuncu</span>
+            <div
+              className={`order-3 md:order-2 flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-5 gap-y-1 text-xs sm:text-sm ${
+                isLandscapeShort
+                  ? 'w-auto pt-0 border-t-0'
+                  : 'w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-800/70 md:border-t-0'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-amber-300 font-semibold">
+                  {isLandscapeShort ? 'P1' : '1. Oyuncu'}
+                </span>
                 <span className="font-mono font-bold tabular-nums text-white">{hud.score}</span>
                 <span className="text-slate-600" aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 font-mono text-rose-400 tabular-nums">
@@ -802,8 +840,10 @@ export default function App() {
 
               <span className="text-slate-600 font-mono" aria-hidden="true">vs</span>
 
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-rose-300 font-semibold">2. Oyuncu</span>
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-rose-300 font-semibold">
+                  {isLandscapeShort ? 'P2' : '2. Oyuncu'}
+                </span>
                 <span className="font-mono font-bold tabular-nums text-white">{hud.p2Score}</span>
                 <span className="text-slate-600" aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 font-mono text-rose-400 tabular-nums">
@@ -813,7 +853,13 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="order-3 md:order-2 w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-800/70 md:border-t-0 flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-xs sm:text-sm">
+            <div
+              className={`order-3 md:order-2 flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-xs sm:text-sm ${
+                isLandscapeShort
+                  ? 'w-auto pt-0 border-t-0'
+                  : 'w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-800/70 md:border-t-0'
+              }`}
+            >
               <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="text-slate-400">
                   {hud.mode === 'endless' ? 'Dalga' : 'Bölüm'}
@@ -823,8 +869,12 @@ export default function App() {
                     ? hud.levelIndex + 1
                     : `${hud.levelIndex + 1}/${hud.totalLevels}`}
                 </span>
-                <span className="text-slate-600 hidden sm:inline" aria-hidden="true">·</span>
-                <span className="hidden sm:inline text-slate-300">{hud.brickRows} Sıra</span>
+                {!isLandscapeShort && (
+                  <>
+                    <span className="text-slate-600 hidden sm:inline" aria-hidden="true">·</span>
+                    <span className="hidden sm:inline text-slate-300">{hud.brickRows} Sıra</span>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 whitespace-nowrap">
@@ -834,13 +884,15 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap">
-                <Trophy className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                <span className="text-slate-400">Rekor</span>
-                <span className="font-mono font-bold tabular-nums text-slate-200">
-                  {Math.max(hud.highScore, profile.highScore)}
-                </span>
-              </div>
+              {!isLandscapeShort && (
+                <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap">
+                  <Trophy className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                  <span className="text-slate-400">Rekor</span>
+                  <span className="font-mono font-bold tabular-nums text-slate-200">
+                    {Math.max(hud.highScore, profile.highScore)}
+                  </span>
+                </div>
+              )}
 
               <div className="hidden lg:flex items-center gap-1.5 whitespace-nowrap">
                 <span className="text-slate-400">Kredi</span>
@@ -854,24 +906,29 @@ export default function App() {
                 aria-label={`Kalan hak: ${hud.lives}`}
               >
                 <span className="text-slate-400 mr-0.5">Hak</span>
-                <div className="flex items-center gap-0.5">
-                  {Array.from({ length: Math.max(LIVES_PER_LEVEL, hud.lives) }).map(
-                    (_, idx) => {
-                      const active = idx < hud.lives;
-                      return (
-                        <Heart
-                          key={idx}
-                          className={`w-3.5 h-3.5 transition-opacity ${
-                            active
-                              ? 'text-rose-500 fill-rose-500'
-                              : 'text-slate-700 fill-slate-800/50'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      );
-                    }
-                  )}
-                </div>
+                {!isLandscapeShort && (
+                  <div className="flex items-center gap-0.5">
+                    {Array.from({ length: Math.max(LIVES_PER_LEVEL, hud.lives) }).map(
+                      (_, idx) => {
+                        const active = idx < hud.lives;
+                        return (
+                          <Heart
+                            key={idx}
+                            className={`w-3.5 h-3.5 transition-opacity ${
+                              active
+                                ? 'text-rose-500 fill-rose-500'
+                                : 'text-slate-700 fill-slate-800/50'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        );
+                      }
+                    )}
+                  </div>
+                )}
+                {isLandscapeShort && (
+                  <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" aria-hidden="true" />
+                )}
                 <span className="font-mono font-bold tabular-nums text-slate-200 ml-0.5">
                   {hud.lives}
                 </span>
@@ -882,20 +939,30 @@ export default function App() {
       </header>
 
       {/* Main Arena Section */}
-      <main className="flex-1 flex flex-col items-center justify-center px-2 sm:px-4 py-2 sm:py-3">
+      <main
+        className={`flex-1 flex flex-col items-center justify-center ${
+          isLandscapeShort ? 'px-2 py-1' : 'px-2 sm:px-4 py-2 sm:py-3'
+        }`}
+      >
         <div
           className="w-full mx-auto"
           style={{
             maxWidth:
               hud.gameState === 'PLAYING'
-                ? hud.mode === 'versus2p'
-                  ? 'min(900px, calc((100dvh - 220px) * 1.5))'
-                  : 'min(900px, calc((100dvh - 175px) * 1.5))'
+                ? isMobileLandscapeGame
+                  ? '100%'
+                  : hud.mode === 'versus2p'
+                    ? 'min(900px, calc((100dvh - 220px) * 1.5))'
+                    : 'min(900px, calc((100dvh - 175px) * 1.5))'
                 : '900px',
           }}
         >
           {/* Sub-header telemetry bar */}
-          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-400 mb-1.5 sm:mb-2 px-1">
+          <div
+            className={`flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-400 px-1 ${
+              isLandscapeShort ? 'mb-1' : 'mb-1.5 sm:mb-2'
+            }`}
+          >
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 truncate">
               <span className="font-medium text-slate-200 truncate">{hud.levelName}</span>
               <span aria-hidden="true">·</span>
@@ -920,19 +987,21 @@ export default function App() {
                   {hud.fps} FPS
                 </span>
               )}
-              <span className="hidden md:inline">
-                {hud.mode === 'versus2p'
-                  ? 'P1: A / D · W/Boşluk | P2: ← / → · ↑/Enter'
-                  : hud.gameState === 'PLAYING' && hud.ballStuck
-                    ? 'Fırlatmak için Boşluk tuşuna bas veya tıkla'
-                    : 'Fare veya ← → / A D Tuşları'}
-              </span>
+              {!isTouchDevice && (
+                <span className="hidden md:inline">
+                  {hud.mode === 'versus2p'
+                    ? 'P1: A / D · W/Boşluk | P2: ← / → · ↑/Enter'
+                    : hud.gameState === 'PLAYING' && hud.ballStuck
+                      ? 'Fırlatmak için Boşluk tuşuna bas veya tıkla'
+                      : 'Fare veya ← → / A D Tuşları'}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Mobile P2 Top Touch Bar (2P Versus only) */}
-          {hud.gameState === 'PLAYING' && hud.mode === 'versus2p' && (
-            <div className="md:hidden grid grid-cols-3 gap-2 mb-2 select-none touch-none">
+          {/* Portrait Mobile P2 Top Touch Bar (2P Versus only) */}
+          {isTouchDevice && !isLandscapeShort && hud.gameState === 'PLAYING' && hud.mode === 'versus2p' && (
+            <div className="grid grid-cols-3 gap-2 mb-2 select-none touch-none">
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -975,28 +1044,142 @@ export default function App() {
             </div>
           )}
 
-          {/* Canvas & Overlays Container */}
+          {/* Landscape Handheld Wrapper (Adds Left/Right Touch Wings on Mobile Landscape) */}
           <div
-            className={`relative w-full rounded-lg overflow-hidden border border-slate-700/80 bg-[#060a15] shadow-2xl shadow-black/60 ${
-              hud.gameState === 'PLAYING'
-                ? 'aspect-[900/600]'
-                : 'min-h-[340px] sm:min-h-0 sm:aspect-[900/600]'
-            }`}
+            className={
+              isMobileLandscapeGame
+                ? 'flex items-stretch justify-center gap-2 w-full'
+                : 'w-full'
+            }
           >
-            <canvas
-              ref={canvasRef}
-              width={ARENA_WIDTH}
-              height={ARENA_HEIGHT}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUpOrCancel}
-              onPointerCancel={handlePointerUpOrCancel}
-              className={
-                hud.gameState === 'PLAYING'
-                  ? 'w-full h-full block touch-none cursor-crosshair'
-                  : 'absolute inset-0 w-full h-full block object-cover opacity-35 pointer-events-none sm:opacity-100 sm:pointer-events-auto'
+            {/* Left Landscape Wing Controls */}
+            {isMobileLandscapeGame && (
+              <div className="w-20 sm:w-24 shrink-0 flex flex-col gap-2 select-none touch-none">
+                {hud.mode === 'versus2p' ? (
+                  <>
+                    <div className="flex-1 flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          engineRef.current?.triggerPlayerAction(2);
+                        }}
+                        className="py-2 rounded-md bg-rose-500 active:bg-rose-400 text-white flex items-center justify-center gap-1 text-[11px] font-bold touch-none select-none"
+                      >
+                        <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>P2</span>
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                          engineRef.current?.setPlayerKeyState(2, 'left', true);
+                        }}
+                        onPointerUp={() => engineRef.current?.setPlayerKeyState(2, 'left', false)}
+                        onPointerCancel={() => engineRef.current?.setPlayerKeyState(2, 'left', false)}
+                        className="flex-1 rounded-md border border-rose-500/40 bg-rose-950/35 active:bg-rose-500/30 text-rose-200 flex flex-col items-center justify-center gap-1 text-xs font-semibold touch-none select-none"
+                      >
+                        <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+                        <span>P2 Sol</span>
+                      </button>
+                    </div>
+                    <div className="flex-1 flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          engineRef.current?.triggerPlayerAction(1);
+                        }}
+                        className="py-2 rounded-md bg-amber-500 active:bg-amber-400 text-slate-950 flex items-center justify-center gap-1 text-[11px] font-bold touch-none select-none"
+                      >
+                        <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>P1</span>
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                          engineRef.current?.setPlayerKeyState(1, 'left', true);
+                        }}
+                        onPointerUp={() => engineRef.current?.setPlayerKeyState(1, 'left', false)}
+                        onPointerCancel={() => engineRef.current?.setPlayerKeyState(1, 'left', false)}
+                        className="flex-1 rounded-md border border-slate-700 bg-slate-900 active:bg-amber-500/25 text-slate-100 flex flex-col items-center justify-center gap-1 text-xs font-semibold touch-none select-none"
+                      >
+                        <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+                        <span>P1 Sol</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        engineRef.current?.triggerPlayerAction(1);
+                      }}
+                      className="py-3 rounded-md bg-amber-500 active:bg-amber-400 text-slate-950 flex items-center justify-center gap-1 text-xs font-bold touch-none select-none"
+                    >
+                      <Crosshair className="w-4 h-4" aria-hidden="true" />
+                      <span>Fırlat</span>
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        engineRef.current?.setPlayerKeyState(1, 'left', true);
+                      }}
+                      onPointerUp={() => engineRef.current?.setPlayerKeyState(1, 'left', false)}
+                      onPointerCancel={() => engineRef.current?.setPlayerKeyState(1, 'left', false)}
+                      className="flex-1 rounded-md border border-slate-700 bg-slate-900 active:bg-amber-500/25 text-slate-100 flex flex-col items-center justify-center gap-1 text-xs font-semibold touch-none select-none"
+                    >
+                      <ArrowLeft className="w-6 h-6" aria-hidden="true" />
+                      <span>Sol</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Canvas & Overlays Container */}
+            <div
+              style={
+                isMobileLandscapeGame
+                  ? {
+                      maxWidth:
+                        activePowerUps.length > 0
+                          ? 'min(900px, calc((100dvh - 106px) * 1.5))'
+                          : 'min(900px, calc((100dvh - 80px) * 1.5))',
+                    }
+                  : isLandscapeShort && hud.gameState !== 'PLAYING'
+                    ? { maxHeight: 'calc(100dvh - 76px)' }
+                    : undefined
               }
-            />
+              className={`relative w-full rounded-lg border border-slate-700/80 bg-[#060a15] shadow-2xl shadow-black/60 ${
+                hud.gameState === 'PLAYING'
+                  ? 'aspect-[900/600] overflow-hidden'
+                  : isLandscapeShort
+                    ? 'overflow-y-auto overflow-x-hidden'
+                    : 'min-h-[340px] sm:min-h-0 sm:aspect-[900/600] overflow-hidden'
+              }`}
+            >
+              <canvas
+                ref={canvasRef}
+                width={ARENA_WIDTH}
+                height={ARENA_HEIGHT}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUpOrCancel}
+                onPointerCancel={handlePointerUpOrCancel}
+                className={
+                  hud.gameState === 'PLAYING'
+                    ? 'w-full h-full block touch-none cursor-crosshair'
+                    : 'absolute inset-0 w-full h-full block object-cover opacity-35 pointer-events-none sm:opacity-100 sm:pointer-events-auto'
+                }
+              />
 
             {/* In-Game Achievement Toast */}
             {achievementToast && (
@@ -1015,18 +1198,34 @@ export default function App() {
 
             {/* TITLE MENU OVERLAY */}
             {hud.gameState === 'TITLE_MENU' && (
-              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/90 flex flex-col items-center p-4 sm:p-5">
-                <div className="my-auto w-full max-w-2xl text-center space-y-4 sm:space-y-5">
-                  <div className="space-y-1.5">
+              <div
+                className={`relative z-10 w-full bg-[#070b15]/90 flex flex-col items-center ${
+                  isLandscapeShort
+                    ? 'p-3'
+                    : 'sm:absolute sm:inset-0 sm:overflow-y-auto p-4 sm:p-5'
+                }`}
+              >
+                <div
+                  className={`my-auto w-full max-w-2xl text-center ${
+                    isLandscapeShort ? 'space-y-2.5' : 'space-y-4 sm:space-y-5'
+                  }`}
+                >
+                  <div className="space-y-1">
                     <p className="text-xs font-medium tracking-wide text-amber-400">
                       Klasik Uzay ve Metalik Blok Oyunu · Tam Sürüm
                     </p>
-                    <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white">
+                    <h1
+                      className={`font-display font-bold tracking-tight text-white ${
+                        isLandscapeShort ? 'text-2xl' : 'text-3xl sm:text-5xl'
+                      }`}
+                    >
                       DX-KIRICI
                     </h1>
-                    <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto">
-                      Gerçekçi metalik kıvılcımlar, zırhlı ve patlayan TNT bloklar, 11 güç kapsülü ve 2 kişilik düello modu.
-                    </p>
+                    {!isLandscapeShort && (
+                      <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto">
+                        Gerçekçi metalik kıvılcımlar, zırhlı ve patlayan TNT bloklar, 11 güç kapsülü ve 2 kişilik düello modu.
+                      </p>
+                    )}
                   </div>
 
                   {/* Mode Switcher: Campaign vs Endless vs 2P Versus */}
@@ -1191,8 +1390,14 @@ export default function App() {
 
             {/* PAUSE OVERLAY */}
             {hud.gameState === 'PAUSED' && (
-              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/85 flex flex-col items-center p-4 sm:p-6">
-                <div className="my-auto w-full max-w-sm text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-5 sm:p-6">
+              <div
+                className={`relative z-10 w-full bg-[#070b15]/85 flex flex-col items-center ${
+                  isLandscapeShort
+                    ? 'p-3'
+                    : 'sm:absolute sm:inset-0 sm:overflow-y-auto p-4 sm:p-6'
+                }`}
+              >
+                <div className="my-auto w-full max-w-sm text-center space-y-4 bg-[#0e1526] border border-slate-700/80 rounded-lg p-4 sm:p-6">
                   <div className="space-y-1">
                     <h2 className="font-display text-2xl font-bold text-white">
                       Oyun Duraklatıldı
@@ -1239,8 +1444,14 @@ export default function App() {
 
             {/* LEVEL CLEAR OVERLAY */}
             {hud.gameState === 'LEVEL_CLEAR' && (
-              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/85 flex flex-col items-center p-4 sm:p-6">
-                <div className="my-auto w-full max-w-md text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-5 sm:p-7">
+              <div
+                className={`relative z-10 w-full bg-[#070b15]/85 flex flex-col items-center ${
+                  isLandscapeShort
+                    ? 'p-3'
+                    : 'sm:absolute sm:inset-0 sm:overflow-y-auto p-4 sm:p-6'
+                }`}
+              >
+                <div className="my-auto w-full max-w-md text-center space-y-4 bg-[#0e1526] border border-slate-700/80 rounded-lg p-4 sm:p-7">
                   <div className="space-y-1">
                     <p className="text-xs font-medium tracking-wide text-emerald-400">
                       {hud.mode === 'versus2p'
@@ -1319,8 +1530,14 @@ export default function App() {
 
             {/* GAME OVER / VICTORY OVERLAY */}
             {(hud.gameState === 'GAME_OVER' || hud.gameState === 'VICTORY') && (
-              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/88 flex flex-col items-center p-4 sm:p-6">
-                <div className="my-auto w-full max-w-md text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-5 sm:p-7">
+              <div
+                className={`relative z-10 w-full bg-[#070b15]/88 flex flex-col items-center ${
+                  isLandscapeShort
+                    ? 'p-3'
+                    : 'sm:absolute sm:inset-0 sm:overflow-y-auto p-4 sm:p-6'
+                }`}
+              >
+                <div className="my-auto w-full max-w-md text-center space-y-4 bg-[#0e1526] border border-slate-700/80 rounded-lg p-4 sm:p-7">
                   <div className="space-y-1">
                     <p
                       className={`text-xs font-medium tracking-wide ${
@@ -1423,11 +1640,78 @@ export default function App() {
                 </div>
               </div>
             )}
+            </div>
+
+            {/* Right Landscape Wing Controls */}
+            {isMobileLandscapeGame && (
+              <div className="w-20 sm:w-24 shrink-0 flex flex-col gap-2 select-none touch-none">
+                {hud.mode === 'versus2p' ? (
+                  <>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        engineRef.current?.setPlayerKeyState(2, 'right', true);
+                      }}
+                      onPointerUp={() => engineRef.current?.setPlayerKeyState(2, 'right', false)}
+                      onPointerCancel={() => engineRef.current?.setPlayerKeyState(2, 'right', false)}
+                      className="flex-1 rounded-md border border-rose-500/40 bg-rose-950/35 active:bg-rose-500/30 text-rose-200 flex flex-col items-center justify-center gap-1 text-xs font-semibold touch-none select-none"
+                    >
+                      <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                      <span>P2 Sağ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        engineRef.current?.setPlayerKeyState(1, 'right', true);
+                      }}
+                      onPointerUp={() => engineRef.current?.setPlayerKeyState(1, 'right', false)}
+                      onPointerCancel={() => engineRef.current?.setPlayerKeyState(1, 'right', false)}
+                      className="flex-1 rounded-md border border-slate-700 bg-slate-900 active:bg-amber-500/25 text-slate-100 flex flex-col items-center justify-center gap-1 text-xs font-semibold touch-none select-none"
+                    >
+                      <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                      <span>P1 Sağ</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        engineRef.current?.triggerPlayerAction(1);
+                      }}
+                      className="py-3 rounded-md bg-amber-500 active:bg-amber-400 text-slate-950 flex items-center justify-center gap-1 text-xs font-bold touch-none select-none"
+                    >
+                      <Crosshair className="w-4 h-4" aria-hidden="true" />
+                      <span>{hud.ballStuck ? 'Fırlat' : 'Lazer'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        engineRef.current?.setPlayerKeyState(1, 'right', true);
+                      }}
+                      onPointerUp={() => engineRef.current?.setPlayerKeyState(1, 'right', false)}
+                      onPointerCancel={() => engineRef.current?.setPlayerKeyState(1, 'right', false)}
+                      className="flex-1 rounded-md border border-slate-700 bg-slate-900 active:bg-amber-500/25 text-slate-100 flex flex-col items-center justify-center gap-1 text-xs font-semibold touch-none select-none"
+                    >
+                      <ArrowRight className="w-6 h-6" aria-hidden="true" />
+                      <span>Sağ</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Mobile P1 Touch Controls (1P and 2P Bottom Paddle) */}
-          {hud.gameState === 'PLAYING' && (
-            <div className="md:hidden grid grid-cols-3 gap-2 mt-2 select-none touch-none">
+          {/* Portrait Mobile P1 Touch Controls (1P and 2P Bottom Paddle) */}
+          {isTouchDevice && !isLandscapeShort && hud.gameState === 'PLAYING' && (
+            <div className="grid grid-cols-3 gap-2 mt-2 select-none touch-none">
               <button
                 type="button"
                 onPointerDown={(e) => {
