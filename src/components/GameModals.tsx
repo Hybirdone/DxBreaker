@@ -88,9 +88,9 @@ export const GameModals: React.FC<GameModalsProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-2xl max-h-[88vh] bg-[#0b1222] border border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[90dvh] bg-[#0b1222] border border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             {activeModal === 'settings' && (
               <>
@@ -543,9 +543,9 @@ export const GameModals: React.FC<GameModalsProps> = ({
                       e.preventDefault();
                       onUpdateDisplayName(draftName);
                     }}
-                    className="flex items-end gap-2"
+                    className="flex items-end gap-2 w-full sm:w-auto"
                   >
-                    <div>
+                    <div className="flex-1 min-w-0">
                       <label
                         htmlFor="player-name-input"
                         className="block text-xs text-slate-400 mb-1"
@@ -558,12 +558,12 @@ export const GameModals: React.FC<GameModalsProps> = ({
                         maxLength={48}
                         value={draftName}
                         onChange={(e) => setDraftName(e.target.value)}
-                        className="px-3 py-1.5 rounded-md bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400"
+                        className="w-full sm:w-auto px-3 py-1.5 rounded-md bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="px-3 py-1.5 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer"
+                      className="px-3 py-1.5 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer shrink-0"
                     >
                       Kaydet
                     </button>
@@ -611,7 +611,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-md border border-slate-800 overflow-hidden">
+                <div className="rounded-md border border-slate-800 overflow-x-auto">
                   {leaderboardLoading && leaderboard.length === 0 ? (
                     <p className="p-4 text-center text-xs text-slate-400">
                       Sıralama yükleniyor...
@@ -624,11 +624,11 @@ export const GameModals: React.FC<GameModalsProps> = ({
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-900/90 text-slate-400 border-b border-slate-800">
                         <tr>
-                          <th className="py-2.5 px-3 font-medium">#</th>
-                          <th className="py-2.5 px-3 font-medium">Oyuncu</th>
-                          <th className="py-2.5 px-3 font-medium">Zorluk</th>
-                          <th className="py-2.5 px-3 font-medium">Bölüm</th>
-                          <th className="py-2.5 px-3 font-medium text-right">Puan</th>
+                          <th className="py-2.5 px-2.5 sm:px-3 font-medium">#</th>
+                          <th className="py-2.5 px-2.5 sm:px-3 font-medium">Oyuncu</th>
+                          <th className="py-2.5 px-3 font-medium hidden sm:table-cell">Zorluk</th>
+                          <th className="py-2.5 px-2.5 sm:px-3 font-medium">Bölüm</th>
+                          <th className="py-2.5 px-2.5 sm:px-3 font-medium text-right">Puan</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
@@ -639,20 +639,20 @@ export const GameModals: React.FC<GameModalsProps> = ({
                               key={entry.userId}
                               className={isMe ? 'bg-amber-500/10' : 'bg-slate-950/40'}
                             >
-                              <td className="py-2.5 px-3 font-mono tabular-nums text-slate-400">
+                              <td className="py-2.5 px-2.5 sm:px-3 font-mono tabular-nums text-slate-400">
                                 {idx + 1}
                               </td>
-                              <td className="py-2.5 px-3 font-medium text-slate-100">
+                              <td className="py-2.5 px-2.5 sm:px-3 font-medium text-slate-100 max-w-[140px] truncate">
                                 {entry.displayName}
                                 {isMe ? ' (Sen)' : ''}
                               </td>
-                              <td className="py-2.5 px-3 text-slate-400">
+                              <td className="py-2.5 px-3 text-slate-400 hidden sm:table-cell">
                                 {DIFFICULTY_LABELS[entry.difficulty] || 'Klasik'}
                               </td>
-                              <td className="py-2.5 px-3 font-mono tabular-nums text-slate-300">
+                              <td className="py-2.5 px-2.5 sm:px-3 font-mono tabular-nums text-slate-300">
                                 {entry.levelReached}
                               </td>
-                              <td className="py-2.5 px-3 font-mono font-bold tabular-nums text-amber-400 text-right">
+                              <td className="py-2.5 px-2.5 sm:px-3 font-mono font-bold tabular-nums text-amber-400 text-right">
                                 {entry.score}
                               </td>
                             </tr>

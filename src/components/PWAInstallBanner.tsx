@@ -60,12 +60,12 @@ export const PWAInstallButton: React.FC<PWAInstallControlsProps> = ({ onOpenGuid
 const IOSInstallModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ios-pwa-title"
     >
-      <div className="w-full max-w-md rounded-lg border border-slate-700 bg-[#0d1526] p-5 shadow-2xl space-y-4">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-lg border border-slate-700 bg-[#0d1526] p-5 shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <img

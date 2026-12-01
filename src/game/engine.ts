@@ -747,10 +747,25 @@ export class DxBallEngine {
 
   public togglePause(): void {
     if (this.gameState === 'PLAYING' && !this.pendingLevelClear) {
+      this.p1Keys.left = false;
+      this.p1Keys.right = false;
+      this.p2Keys.left = false;
+      this.p2Keys.right = false;
       this.gameState = 'PAUSED';
       this.pushHud(true);
     } else if (this.gameState === 'PAUSED') {
       this.gameState = 'PLAYING';
+      this.pushHud(true);
+    }
+  }
+
+  public pauseIfPlaying(): void {
+    if (this.gameState === 'PLAYING' && !this.pendingLevelClear) {
+      this.p1Keys.left = false;
+      this.p1Keys.right = false;
+      this.p2Keys.left = false;
+      this.p2Keys.right = false;
+      this.gameState = 'PAUSED';
       this.pushHud(true);
     }
   }
@@ -806,6 +821,10 @@ export class DxBallEngine {
     this.comboCount = 0;
     this.pendingLevelClear = false;
     this.slowMoFinishTimer = 0;
+    this.p1Keys.left = false;
+    this.p1Keys.right = false;
+    this.p2Keys.left = false;
+    this.p2Keys.right = false;
 
     if (resetLives) {
       this.lives = LIVES_PER_LEVEL;
@@ -927,17 +946,25 @@ export class DxBallEngine {
 
   public movePaddleToPointer(canvasX: number): void {
     if (this.gameState !== 'PLAYING' || this.mode === 'versus2p') return;
-    const prevX = this.paddle.x;
+    this.movePaddleToPointerForPlayer(1, canvasX);
+  }
+
+  public movePaddleToPointerForPlayer(player: 1 | 2, canvasX: number): void {
+    if (this.gameState !== 'PLAYING') return;
+    if (player === 2 && this.mode !== 'versus2p') return;
+
+    const pad = player === 1 ? this.paddle : this.p2Paddle;
+    const prevX = pad.x;
     const clampedX = Math.max(
       10,
-      Math.min(ARENA_WIDTH - this.paddle.width - 10, canvasX - this.paddle.width / 2)
+      Math.min(ARENA_WIDTH - pad.width - 10, canvasX - pad.width / 2)
     );
-    this.paddle.x = clampedX;
-    this.paddle.velocityX = clampedX - prevX;
+    pad.x = clampedX;
+    pad.velocityX = clampedX - prevX;
 
     for (const ball of this.balls) {
-      if (ball.stuckToPaddle && ball.owner === 1) {
-        ball.x = this.paddle.x + this.paddle.width / 2 + ball.paddleOffset;
+      if (ball.stuckToPaddle && ball.owner === player) {
+        ball.x = pad.x + pad.width / 2 + ball.paddleOffset;
       }
     }
   }
@@ -1902,9 +1929,10 @@ export class DxBallEngine {
 
   private updateLasers(dt: number): void {
     const nextLasers: LaserBolt[] = [];
+    const topLimit = this.mode === 'versus2p' ? 0 : 10;
     for (const laser of this.lasers) {
       laser.y += laser.vy * dt;
-      if (laser.y + laser.height < 10 || laser.y > ARENA_HEIGHT) {
+      if (laser.y + laser.height < topLimit || laser.y > ARENA_HEIGHT) {
         continue;
       }
 
@@ -2052,14 +2080,15 @@ export class DxBallEngine {
         break;
       case 'MULTI': {
         const spawned: Ball[] = [];
+        const ownedCount = this.balls.filter((b) => b.owner === catcher).length;
         for (const ball of this.balls) {
-          if (this.balls.length + spawned.length >= 6) break;
+          if (ownedCount + spawned.length >= 4) break;
           if (ball.owner !== catcher) continue;
           if (ball.stuckToPaddle) ball.stuckToPaddle = false;
           const speed = this.getEffectiveBallSpeed(ball.speed, catcher);
           const baseAngle = Math.atan2(ball.vy, ball.vx);
           for (const offset of [-0.35, 0.35]) {
-            if (this.balls.length + spawned.length >= 6) break;
+            if (ownedCount + spawned.length >= 4) break;
             const a = baseAngle + offset;
             spawned.push({
               id: this.nextId++,

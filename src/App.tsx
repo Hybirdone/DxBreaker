@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
+  ArrowLeft,
+  ArrowRight,
   Award,
   Cloud,
+  Crosshair,
   Heart,
   Infinity as InfinityIcon,
   Layers,
@@ -514,46 +517,111 @@ export default function App() {
       engine.setPlayerKeyState(2, 'right', false);
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        handleBlur();
+        engineRef.current?.pauseIfPlaying();
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [activeModal, selectedMode, selectedStartLevel, startModeGame]);
 
-  const mapPointerToCanvasX = useCallback((clientX: number): number | null => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0) return null;
-    return ((clientX - rect.left) / rect.width) * ARENA_WIDTH;
-  }, []);
+  const touchPointersRef = useRef<
+    Map<number, { player: 1 | 2; startX: number; moved: boolean }>
+  >(new Map());
 
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLCanvasElement>) => {
-      if (activeModal !== 'none') return;
-      const x = mapPointerToCanvasX(e.clientX);
-      if (x !== null) {
-        engineRef.current?.movePaddleToPointer(x);
-      }
+  const mapPointerToCanvasCoords = useCallback(
+    (clientX: number, clientY: number): { x: number; y: number } | null => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      return {
+        x: ((clientX - rect.left) / rect.width) * ARENA_WIDTH,
+        y: ((clientY - rect.top) / rect.height) * ARENA_HEIGHT,
+      };
     },
-    [activeModal, mapPointerToCanvasX]
+    []
   );
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (activeModal !== 'none') return;
-      const x = mapPointerToCanvasX(e.clientX);
-      if (x !== null) {
-        engineRef.current?.movePaddleToPointer(x);
+      const coords = mapPointerToCanvasCoords(e.clientX, e.clientY);
+      if (!coords) return;
+
+      const engine = engineRef.current;
+      if (!engine) return;
+      const snap = engine.getSnapshot();
+      const player: 1 | 2 =
+        snap.mode === 'versus2p' && coords.y < ARENA_HEIGHT / 2 ? 2 : 1;
+
+      if (e.pointerType === 'mouse') {
+        engine.movePaddleToPointerForPlayer(player, coords.x);
+        engine.triggerPlayerAction(player);
+        return;
       }
-      engineRef.current?.triggerPlayerAction(1);
+
+      touchPointersRef.current.set(e.pointerId, {
+        player,
+        startX: coords.x,
+        moved: false,
+      });
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore pointer capture failures
+      }
+      engine.movePaddleToPointerForPlayer(player, coords.x);
     },
-    [activeModal, mapPointerToCanvasX]
+    [activeModal, mapPointerToCanvasCoords]
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (activeModal !== 'none') return;
+      const coords = mapPointerToCanvasCoords(e.clientX, e.clientY);
+      if (!coords) return;
+
+      const engine = engineRef.current;
+      if (!engine) return;
+
+      if (e.pointerType === 'mouse') {
+        engine.movePaddleToPointer(coords.x);
+        return;
+      }
+
+      const tracked = touchPointersRef.current.get(e.pointerId);
+      if (!tracked) return;
+      if (Math.abs(coords.x - tracked.startX) > 10) {
+        tracked.moved = true;
+      }
+      engine.movePaddleToPointerForPlayer(tracked.player, coords.x);
+    },
+    [activeModal, mapPointerToCanvasCoords]
+  );
+
+  const handlePointerUpOrCancel = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const tracked = touchPointersRef.current.get(e.pointerId);
+      if (!tracked) return;
+      touchPointersRef.current.delete(e.pointerId);
+      if (e.type === 'pointerup' && !tracked.moved && activeModal === 'none') {
+        engineRef.current?.triggerPlayerAction(tracked.player);
+      }
+    },
+    [activeModal]
   );
 
   const handleUpdateSettings = (nextSettings: GameSettings) => {
@@ -643,21 +711,85 @@ export default function App() {
   const muted = !profile.settings.soundEnabled;
 
   return (
-    <div className="min-h-screen bg-[#060913] text-slate-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[#060913] text-slate-100 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Top HUD & Navigation Bar */}
-      <header className="w-full border-b border-slate-800/80 bg-[#090e1c]/95">
-        <div className="max-w-[980px] mx-auto px-4 py-2.5 flex items-center justify-between gap-4">
+      <header className="w-full border-b border-slate-800/80 bg-[#090e1c]/95 shrink-0">
+        <div className="max-w-[980px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <button
             type="button"
             onClick={() => engineRef.current?.returnToTitle()}
-            className="font-display text-xl font-bold tracking-wider text-amber-400 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="order-1 font-display text-lg sm:text-xl font-bold tracking-wider text-amber-400 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             DX-KIRICI
           </button>
 
+          {/* Functional Header Controls */}
+          <div className="order-2 md:order-3 flex items-center gap-1.5 shrink-0">
+            <PWAInstallButton onOpenGuideModal={() => setShowIOSGuideManual(true)} />
+            <button
+              type="button"
+              onClick={() => handleOpenModal('cloud')}
+              title="Bulut Kaydetme ve Liderlik Tablosu"
+              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                user
+                  ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-950/50'
+                  : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <Cloud className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{user ? 'Bulut' : 'Giriş'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenModal('settings')}
+              title="Oyun Ayarları"
+              aria-label="Oyun Ayarları"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-slate-300" aria-hidden="true" />
+              <span className="hidden md:inline">Ayarlar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleMuteQuick}
+              aria-label={muted ? 'Sesi Aç' : 'Sesi Kapat'}
+              title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {muted ? (
+                <VolumeX className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-sky-400" aria-hidden="true" />
+              )}
+            </button>
+
+            {(hud.gameState === 'PLAYING' || hud.gameState === 'PAUSED') && (
+              <button
+                type="button"
+                onClick={() => engineRef.current?.togglePause()}
+                aria-label={hud.gameState === 'PAUSED' ? 'Devam Et' : 'Duraklat'}
+                className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {hud.gameState === 'PAUSED' ? (
+                  <>
+                    <Play className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                    <span className="hidden sm:inline">Devam</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                    <span className="hidden sm:inline">Duraklat</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
           {/* Dynamic 1P vs 2P HUD Telemetry */}
           {hud.mode === 'versus2p' && hud.gameState !== 'TITLE_MENU' ? (
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs sm:text-sm">
+            <div className="order-3 md:order-2 w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-800/70 md:border-t-0 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-5 gap-y-1 text-xs sm:text-sm">
               <div className="flex items-center gap-2 whitespace-nowrap">
                 <span className="text-amber-300 font-semibold">1. Oyuncu</span>
                 <span className="font-mono font-bold tabular-nums text-white">{hud.score}</span>
@@ -681,7 +813,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs sm:text-sm">
+            <div className="order-3 md:order-2 w-full md:w-auto pt-1.5 md:pt-0 border-t border-slate-800/70 md:border-t-0 flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-xs sm:text-sm">
               <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="text-slate-400">
                   {hud.mode === 'endless' ? 'Dalga' : 'Bölüm'}
@@ -702,7 +834,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
+              <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap">
                 <Trophy className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span className="text-slate-400">Rekor</span>
                 <span className="font-mono font-bold tabular-nums text-slate-200">
@@ -746,102 +878,49 @@ export default function App() {
               </div>
             </div>
           )}
-
-          {/* Functional Header Controls */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <PWAInstallButton onOpenGuideModal={() => setShowIOSGuideManual(true)} />
-            <button
-              type="button"
-              onClick={() => handleOpenModal('cloud')}
-              title="Bulut Kaydetme ve Liderlik Tablosu"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                user
-                  ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-950/50'
-                  : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              <Cloud className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden sm:inline">{user ? 'Bulut' : 'Giriş'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenModal('settings')}
-              title="Oyun Ayarları"
-              aria-label="Oyun Ayarları"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Settings className="w-4 h-4 text-slate-300" aria-hidden="true" />
-              <span className="hidden md:inline">Ayarlar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleMuteQuick}
-              aria-label={muted ? 'Sesi Aç' : 'Sesi Kapat'}
-              title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {muted ? (
-                <VolumeX className="w-4 h-4 text-slate-400" aria-hidden="true" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-sky-400" aria-hidden="true" />
-              )}
-            </button>
-
-            {(hud.gameState === 'PLAYING' || hud.gameState === 'PAUSED') && (
-              <button
-                type="button"
-                onClick={() => engineRef.current?.togglePause()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {hud.gameState === 'PAUSED' ? (
-                  <>
-                    <Play className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                    <span className="hidden sm:inline">Devam</span>
-                  </>
-                ) : (
-                  <>
-                    <Pause className="w-4 h-4 text-amber-400" aria-hidden="true" />
-                    <span className="hidden sm:inline">Duraklat</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
         </div>
       </header>
 
       {/* Main Arena Section */}
-      <main className="flex-1 flex flex-col items-center justify-center px-4 py-3">
-        <div className="w-full max-w-[900px]">
+      <main className="flex-1 flex flex-col items-center justify-center px-2 sm:px-4 py-2 sm:py-3">
+        <div
+          className="w-full mx-auto"
+          style={{
+            maxWidth:
+              hud.gameState === 'PLAYING'
+                ? hud.mode === 'versus2p'
+                  ? 'min(900px, calc((100dvh - 220px) * 1.5))'
+                  : 'min(900px, calc((100dvh - 175px) * 1.5))'
+                : '900px',
+          }}
+        >
           {/* Sub-header telemetry bar */}
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-2 px-1">
-            <div className="flex items-center gap-2">
-              <span className="font-medium text-slate-200">{hud.levelName}</span>
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-400 mb-1.5 sm:mb-2 px-1">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 truncate">
+              <span className="font-medium text-slate-200 truncate">{hud.levelName}</span>
               <span aria-hidden="true">·</span>
-              <span>{hud.brickRows} sıra tuğla</span>
+              <span className="shrink-0">{hud.brickRows} sıra</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
-                Kalan: {hud.bricksRemaining}/{hud.bricksTotal}
+              <span className="font-mono tabular-nums shrink-0">
+                {hud.bricksRemaining}/{hud.bricksTotal}
               </span>
               {hud.comboCount >= 2 && hud.gameState === 'PLAYING' && hud.mode !== 'versus2p' && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono font-bold text-sky-300 tabular-nums">
-                    {hud.comboCount}x Kombo
+                  <span className="font-mono font-bold text-sky-300 tabular-nums shrink-0">
+                    {hud.comboCount}x
                   </span>
                 </>
               )}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 shrink-0">
               {profile.settings.showFps && (
                 <span className="font-mono tabular-nums text-emerald-400">
                   {hud.fps} FPS
                 </span>
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline">
                 {hud.mode === 'versus2p'
                   ? 'P1: A / D · W/Boşluk | P2: ← / → · ↑/Enter'
                   : hud.gameState === 'PLAYING' && hud.ballStuck
@@ -851,20 +930,77 @@ export default function App() {
             </div>
           </div>
 
-          {/* Canvas Container */}
-          <div className="relative w-full aspect-[900/600] rounded-lg overflow-hidden border border-slate-700/80 bg-[#060a15] shadow-2xl shadow-black/60">
+          {/* Mobile P2 Top Touch Bar (2P Versus only) */}
+          {hud.gameState === 'PLAYING' && hud.mode === 'versus2p' && (
+            <div className="md:hidden grid grid-cols-3 gap-2 mb-2 select-none touch-none">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  engineRef.current?.setPlayerKeyState(2, 'left', true);
+                }}
+                onPointerUp={() => engineRef.current?.setPlayerKeyState(2, 'left', false)}
+                onPointerCancel={() => engineRef.current?.setPlayerKeyState(2, 'left', false)}
+                className="py-2.5 rounded-md border border-rose-500/40 bg-rose-950/35 active:bg-rose-500/30 text-rose-200 flex items-center justify-center gap-1.5 text-xs font-semibold touch-none select-none"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>P2 Sol</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  engineRef.current?.triggerPlayerAction(2);
+                }}
+                className="py-2.5 rounded-md bg-rose-500 active:bg-rose-400 text-white flex items-center justify-center gap-1.5 text-xs font-semibold touch-none select-none"
+              >
+                <Crosshair className="w-4 h-4" aria-hidden="true" />
+                <span>P2 Fırlat</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  engineRef.current?.setPlayerKeyState(2, 'right', true);
+                }}
+                onPointerUp={() => engineRef.current?.setPlayerKeyState(2, 'right', false)}
+                onPointerCancel={() => engineRef.current?.setPlayerKeyState(2, 'right', false)}
+                className="py-2.5 rounded-md border border-rose-500/40 bg-rose-950/35 active:bg-rose-500/30 text-rose-200 flex items-center justify-center gap-1.5 text-xs font-semibold touch-none select-none"
+              >
+                <span>P2 Sağ</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {/* Canvas & Overlays Container */}
+          <div
+            className={`relative w-full rounded-lg overflow-hidden border border-slate-700/80 bg-[#060a15] shadow-2xl shadow-black/60 ${
+              hud.gameState === 'PLAYING'
+                ? 'aspect-[900/600]'
+                : 'min-h-[340px] sm:min-h-0 sm:aspect-[900/600]'
+            }`}
+          >
             <canvas
               ref={canvasRef}
               width={ARENA_WIDTH}
               height={ARENA_HEIGHT}
-              onPointerMove={handlePointerMove}
               onPointerDown={handlePointerDown}
-              className="w-full h-full block touch-none cursor-crosshair"
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUpOrCancel}
+              onPointerCancel={handlePointerUpOrCancel}
+              className={
+                hud.gameState === 'PLAYING'
+                  ? 'w-full h-full block touch-none cursor-crosshair'
+                  : 'absolute inset-0 w-full h-full block object-cover opacity-35 pointer-events-none sm:opacity-100 sm:pointer-events-auto'
+              }
             />
 
             {/* In-Game Achievement Toast */}
             {achievementToast && (
-              <div className="absolute top-4 right-4 z-30 bg-[#0d1629]/95 border border-amber-500/60 rounded-md px-4 py-2.5 shadow-xl flex items-center gap-3 pointer-events-none">
+              <div className="absolute top-3 right-3 z-30 bg-[#0d1629]/95 border border-amber-500/60 rounded-md px-3 py-2 shadow-xl flex items-center gap-2.5 pointer-events-none max-w-[90%]">
                 <Award className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
                 <div className="text-xs">
                   <p className="font-semibold text-amber-300">
@@ -879,13 +1015,13 @@ export default function App() {
 
             {/* TITLE MENU OVERLAY */}
             {hud.gameState === 'TITLE_MENU' && (
-              <div className="absolute inset-0 bg-[#070b15]/90 flex items-center justify-center p-5">
-                <div className="w-full max-w-2xl text-center space-y-5">
+              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/90 flex flex-col items-center p-4 sm:p-5">
+                <div className="my-auto w-full max-w-2xl text-center space-y-4 sm:space-y-5">
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium tracking-wide text-amber-400">
                       Klasik Uzay ve Metalik Blok Oyunu · Tam Sürüm
                     </p>
-                    <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-white">
+                    <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white">
                       DX-KIRICI
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto">
@@ -899,7 +1035,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSelectedMode('campaign')}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                           selectedMode === 'campaign'
                             ? 'bg-amber-500 text-slate-950 font-semibold'
                             : 'text-slate-300 hover:text-white'
@@ -911,7 +1047,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSelectedMode('endless')}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                           selectedMode === 'endless'
                             ? 'bg-sky-500 text-slate-950 font-semibold'
                             : 'text-slate-300 hover:text-white'
@@ -923,7 +1059,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSelectedMode('versus2p')}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                           selectedMode === 'versus2p'
                             ? 'bg-rose-500 text-white font-semibold'
                             : 'text-slate-300 hover:text-white'
@@ -937,7 +1073,7 @@ export default function App() {
 
                   {/* Mode Details */}
                   {selectedMode === 'campaign' ? (
-                    <div className="grid grid-cols-5 gap-2 max-w-xl mx-auto">
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 max-w-xl mx-auto">
                       {LEVELS.map((lvl, idx) => {
                         const unlocked = idx + 1 <= profile.highestLevel;
                         const active = selectedStartLevel === idx;
@@ -971,27 +1107,31 @@ export default function App() {
                       Her dalgada tuğla sıra sayısı ve top hızı prosedürel olarak artar. Her dalgada 3 hakkın yenilenir.
                     </p>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl mx-auto text-xs bg-slate-900/70 border border-slate-800 rounded-md p-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-xs bg-slate-900/70 border border-slate-800 rounded-md p-3">
                       <div className="space-y-0.5">
                         <p className="font-semibold text-amber-300">1. Oyuncu (Alt Raket)</p>
-                        <p className="text-slate-300">Hareket: A / D · Fırlat / Lazer: W veya Boşluk</p>
+                        <p className="text-slate-300">
+                          PC: A / D · W/Boşluk | Mobil: Alt dokunma alanı
+                        </p>
                       </div>
                       <div className="space-y-0.5">
                         <p className="font-semibold text-rose-300">2. Oyuncu (Üst Raket)</p>
-                        <p className="text-slate-300">Hareket: ← / → Okları · Fırlat / Lazer: ↑ veya Enter</p>
+                        <p className="text-slate-300">
+                          PC: ← / → · ↑/Enter | Mobil: Üst dokunma alanı
+                        </p>
                       </div>
                     </div>
                   )}
 
                   {/* Quick Summary Strip */}
-                  <div className="grid grid-cols-3 gap-3 py-3 border-y border-slate-800 text-xs max-w-xl mx-auto">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-3 py-2.5 sm:py-3 border-y border-slate-800 text-xs max-w-xl mx-auto">
                     <div>
                       <p className="text-slate-400">Her Tuğla</p>
                       <p className="font-semibold text-amber-300">+10 Puan · 3 Hak</p>
                     </div>
                     <div>
                       <p className="text-slate-400">Aktif Görünüm</p>
-                      <p className="font-semibold text-sky-300">
+                      <p className="font-semibold text-sky-300 truncate">
                         {SKINS.find((s) => s.id === profile.equippedSkin)?.name}
                       </p>
                     </div>
@@ -1004,11 +1144,11 @@ export default function App() {
                   </div>
 
                   {/* Primary CTA & Secondary Feature Buttons */}
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
                     <button
                       type="button"
                       onClick={() => startModeGame(selectedMode, selectedStartLevel)}
-                      className="inline-flex items-center gap-2 px-7 py-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 px-6 sm:px-7 py-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
                     >
                       <Play className="w-4 h-4 fill-slate-950" aria-hidden="true" />
                       <span>
@@ -1051,8 +1191,8 @@ export default function App() {
 
             {/* PAUSE OVERLAY */}
             {hud.gameState === 'PAUSED' && (
-              <div className="absolute inset-0 bg-[#070b15]/85 flex items-center justify-center p-6">
-                <div className="w-full max-w-sm text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-6">
+              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/85 flex flex-col items-center p-4 sm:p-6">
+                <div className="my-auto w-full max-w-sm text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-5 sm:p-6">
                   <div className="space-y-1">
                     <h2 className="font-display text-2xl font-bold text-white">
                       Oyun Duraklatıldı
@@ -1099,15 +1239,15 @@ export default function App() {
 
             {/* LEVEL CLEAR OVERLAY */}
             {hud.gameState === 'LEVEL_CLEAR' && (
-              <div className="absolute inset-0 bg-[#070b15]/85 flex items-center justify-center p-6">
-                <div className="w-full max-w-md text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-7">
+              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/85 flex flex-col items-center p-4 sm:p-6">
+                <div className="my-auto w-full max-w-md text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-5 sm:p-7">
                   <div className="space-y-1">
                     <p className="text-xs font-medium tracking-wide text-emerald-400">
                       {hud.mode === 'versus2p'
                         ? `Tur ${hud.levelIndex + 1} Tamamlandı`
                         : `${hud.mode === 'endless' ? 'Dalga' : 'Bölüm'} ${hud.levelIndex + 1} Temizlendi`}
                     </p>
-                    <h2 className="font-display text-3xl font-bold text-white">
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
                       {hud.mode === 'versus2p'
                         ? `${hud.winner2p}. Oyuncu Turu Kazandı!`
                         : `${hud.levelName} Tamamlandı`}
@@ -1179,8 +1319,8 @@ export default function App() {
 
             {/* GAME OVER / VICTORY OVERLAY */}
             {(hud.gameState === 'GAME_OVER' || hud.gameState === 'VICTORY') && (
-              <div className="absolute inset-0 bg-[#070b15]/88 flex items-center justify-center p-6">
-                <div className="w-full max-w-md text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-7">
+              <div className="relative z-10 w-full sm:absolute sm:inset-0 sm:overflow-y-auto bg-[#070b15]/88 flex flex-col items-center p-4 sm:p-6">
+                <div className="my-auto w-full max-w-md text-center space-y-5 bg-[#0e1526] border border-slate-700/80 rounded-lg p-5 sm:p-7">
                   <div className="space-y-1">
                     <p
                       className={`text-xs font-medium tracking-wide ${
@@ -1193,7 +1333,7 @@ export default function App() {
                           ? 'Tüm Bölümler Tamamlandı'
                           : 'Tüm Haklar Tükendi'}
                     </p>
-                    <h2 className="font-display text-3xl font-bold text-white">
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
                       {hud.mode === 'versus2p'
                         ? `${hud.winner2p}. Oyuncu Kazandı!`
                         : hud.gameState === 'VICTORY'
@@ -1225,7 +1365,7 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-4 gap-2 py-3 border-y border-slate-800 text-sm">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-3 border-y border-slate-800 text-sm">
                       <div>
                         <p className="text-slate-400 text-[11px]">Puan</p>
                         <p className="font-mono text-base font-bold tabular-nums text-amber-400">
@@ -1285,8 +1425,57 @@ export default function App() {
             )}
           </div>
 
+          {/* Mobile P1 Touch Controls (1P and 2P Bottom Paddle) */}
+          {hud.gameState === 'PLAYING' && (
+            <div className="md:hidden grid grid-cols-3 gap-2 mt-2 select-none touch-none">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  engineRef.current?.setPlayerKeyState(1, 'left', true);
+                }}
+                onPointerUp={() => engineRef.current?.setPlayerKeyState(1, 'left', false)}
+                onPointerCancel={() => engineRef.current?.setPlayerKeyState(1, 'left', false)}
+                className="py-3 rounded-md border border-slate-700 bg-slate-900 active:bg-amber-500/25 text-slate-100 flex items-center justify-center gap-1.5 text-xs font-semibold touch-none select-none"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>{hud.mode === 'versus2p' ? 'P1 Sol' : 'Sol'}</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  engineRef.current?.triggerPlayerAction(1);
+                }}
+                className="py-3 rounded-md bg-amber-500 active:bg-amber-400 text-slate-950 flex items-center justify-center gap-1.5 text-xs font-bold touch-none select-none"
+              >
+                <Crosshair className="w-4 h-4" aria-hidden="true" />
+                <span>{hud.ballStuck ? 'Fırlat' : 'Fırlat / Lazer'}</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                  engineRef.current?.setPlayerKeyState(1, 'right', true);
+                }}
+                onPointerUp={() => engineRef.current?.setPlayerKeyState(1, 'right', false)}
+                onPointerCancel={() => engineRef.current?.setPlayerKeyState(1, 'right', false)}
+                className="py-3 rounded-md border border-slate-700 bg-slate-900 active:bg-amber-500/25 text-slate-100 flex items-center justify-center gap-1.5 text-xs font-semibold touch-none select-none"
+              >
+                <span>{hud.mode === 'versus2p' ? 'P1 Sağ' : 'Sağ'}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           {/* Bottom Power-Up & Control Footer Strip */}
-          <div className="mt-2.5 min-h-[28px] flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-400">
+          <div
+            className={`mt-2 min-h-[24px] flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-400 ${
+              activePowerUps.length > 0 ? 'flex' : 'hidden md:flex'
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-4">
               {activePowerUps.length > 0 ? (
                 activePowerUps.map((eff) => (
@@ -1305,7 +1494,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 text-slate-500">
+            <div className="hidden md:flex items-center gap-2 text-slate-500">
               <span>Boşluk / Tıkla: Fırlat &amp; Lazer</span>
               <span aria-hidden="true">·</span>
               <span>P: Duraklat</span>
