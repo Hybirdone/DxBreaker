@@ -1,0 +1,6 @@
+{
+  "name": "DX-Kırıcı — Tuğla Kırma Oyunu",
+  "description": "Klasik DX-Ball tarzı koyu uzay ve metalik blok temalı, güçlendirmeli 5 bölümlü tuğla kırma oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

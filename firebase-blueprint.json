@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "UserSave": {
+      "title": "UserSave",
+      "description": "Private cloud save state for a player including progression, cosmetics, achievements, and settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "highScore": {
+          "type": "integer"
+        },
+        "highestLevel": {
+          "type": "integer"
+        },
+        "credits": {
+          "type": "integer"
+        },
+        "totalBricksBroken": {
+          "type": "integer"
+        },
+        "totalGamesPlayed": {
+          "type": "integer"
+        },
+        "totalPowerUpsCaught": {
+          "type": "integer"
+        },
+        "maxCombo": {
+          "type": "integer"
+        },
+        "equippedSkin": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["classic", "plasma", "inferno", "emerald"]
+        },
+        "unlockedSkins": {
+          "type": "array"
+        },
+        "unlockedAchievements": {
+          "type": "array"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "highScore",
+        "highestLevel",
+        "credits",
+        "totalBricksBroken",
+        "totalGamesPlayed",
+        "totalPowerUpsCaught",
+        "maxCombo",
+        "equippedSkin",
+        "unlockedSkins",
+        "unlockedAchievements",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public high score entry for the global arcade leaderboard.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "score": {
+          "type": "integer"
+        },
+        "levelReached": {
+          "type": "integer"
+        },
+        "difficulty": {
+          "type": "string",
+          "maxLength": 16,
+          "enum": ["rookie", "classic", "master"]
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "score",
+        "levelReached",
+        "difficulty",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/userSaves/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserSave"
+      },
+      "description": "Owner-only cloud save profile storing player high scores, unlocked skins, achievements, credits, and game settings."
+    },
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public arcade leaderboard entries keyed by userId."
+    }
+  }
+}

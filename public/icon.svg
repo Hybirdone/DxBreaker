@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="spaceBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#111c3a" />
+      <stop offset="65%" stop-color="#080e1f" />
+      <stop offset="100%" stop-color="#04070f" />
+    </radialGradient>
+    <linearGradient id="brickAmber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="50%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#78350f" />
+    </linearGradient>
+    <linearGradient id="brickRuby" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f87171" />
+      <stop offset="50%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#7f1d1d" />
+    </linearGradient>
+    <linearGradient id="brickCobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60a5fa" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+    <linearGradient id="paddleChrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="45%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#334155" />
+    </linearGradient>
+    <radialGradient id="ballGlow" cx="38%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="35%" stop-color="#fde047" />
+      <stop offset="78%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#78350f" />
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="108" fill="url(#spaceBg)" />
+  <rect x="14" y="14" width="484" height="484" rx="96" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="4" />
+
+  <!-- Top Metallic Brick Row -->
+  <rect x="86" y="106" width="104" height="44" rx="6" fill="url(#brickRuby)" />
+  <rect x="86" y="106" width="104" height="5" rx="2" fill="#fecaca" />
+  <rect x="204" y="106" width="104" height="44" rx="6" fill="url(#brickAmber)" />
+  <rect x="204" y="106" width="104" height="5" rx="2" fill="#fef3c7" />
+  <rect x="322" y="106" width="104" height="44" rx="6" fill="url(#brickCobalt)" />
+  <rect x="322" y="106" width="104" height="5" rx="2" fill="#bfdbfe" />
+
+  <!-- Second Brick Row -->
+  <rect x="136" y="164" width="110" height="44" rx="6" fill="url(#brickCobalt)" />
+  <rect x="136" y="164" width="110" height="5" rx="2" fill="#bfdbfe" />
+  <rect x="266" y="164" width="110" height="44" rx="6" fill="url(#brickAmber)" />
+  <rect x="266" y="164" width="110" height="5" rx="2" fill="#fef3c7" />
+
+  <!-- Metallic Spark Streaks -->
+  <line x1="256" y1="266" x2="210" y2="230" stroke="#fde047" stroke-width="6" stroke-linecap="round" />
+  <line x1="256" y1="266" x2="306" y2="228" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" />
+  <line x1="256" y1="266" x2="196" y2="290" stroke="#fb923c" stroke-width="5" stroke-linecap="round" />
+  <line x1="256" y1="266" x2="316" y2="292" stroke="#fef08a" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Chrome Energy Ball -->
+  <circle cx="256" cy="276" r="34" fill="url(#ballGlow)" />
+  <circle cx="244" cy="264" r="8" fill="#ffffff" fill-opacity="0.92" />
+
+  <!-- Chrome Paddle -->
+  <rect x="116" y="368" width="280" height="36" rx="18" fill="url(#paddleChrome)" />
+  <rect x="116" y="368" width="38" height="36" rx="14" fill="#f59e0b" />
+  <rect x="358" y="368" width="38" height="36" rx="14" fill="#f59e0b" />
+  <rect x="216" y="381" width="80" height="10" rx="5" fill="#38bdf8" />
+</svg>

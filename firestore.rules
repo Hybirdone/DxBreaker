@@ -1,0 +1,217 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSettings(s) {
+      return s is map
+        && s.keys().hasAll([
+          'soundEnabled',
+          'soundVolume',
+          'ambientEnabled',
+          'shakeEnabled',
+          'particlesDensity',
+          'showFps',
+          'paddleSpeed',
+          'difficulty'
+        ])
+        && s.keys().hasOnly([
+          'soundEnabled',
+          'soundVolume',
+          'ambientEnabled',
+          'shakeEnabled',
+          'particlesDensity',
+          'showFps',
+          'paddleSpeed',
+          'difficulty'
+        ])
+        && s.soundEnabled is bool
+        && s.soundVolume is number && s.soundVolume >= 0 && s.soundVolume <= 1
+        && s.ambientEnabled is bool
+        && s.shakeEnabled is bool
+        && s.particlesDensity is string && s.particlesDensity in ['low', 'high', 'ultra']
+        && s.showFps is bool
+        && s.paddleSpeed is string && s.paddleSpeed in ['slow', 'normal', 'fast']
+        && s.difficulty is string && s.difficulty in ['rookie', 'classic', 'master'];
+    }
+
+    function isValidUserSave(data) {
+      return data.keys().hasAll([
+          'userId',
+          'displayName',
+          'highScore',
+          'highestLevel',
+          'credits',
+          'totalBricksBroken',
+          'totalGamesPlayed',
+          'totalPowerUpsCaught',
+          'maxCombo',
+          'equippedSkin',
+          'unlockedSkins',
+          'unlockedAchievements',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'displayName',
+          'highScore',
+          'highestLevel',
+          'credits',
+          'totalBricksBroken',
+          'totalGamesPlayed',
+          'totalPowerUpsCaught',
+          'maxCombo',
+          'equippedSkin',
+          'unlockedSkins',
+          'unlockedAchievements',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48
+        && data.highScore is int && data.highScore >= 0 && data.highScore <= 10000000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 100
+        && data.credits is int && data.credits >= 0 && data.credits <= 10000000
+        && data.totalBricksBroken is int && data.totalBricksBroken >= 0 && data.totalBricksBroken <= 100000000
+        && data.totalGamesPlayed is int && data.totalGamesPlayed >= 0 && data.totalGamesPlayed <= 1000000
+        && data.totalPowerUpsCaught is int && data.totalPowerUpsCaught >= 0 && data.totalPowerUpsCaught <= 10000000
+        && data.maxCombo is int && data.maxCombo >= 0 && data.maxCombo <= 10000
+        && data.equippedSkin is string && data.equippedSkin in ['classic', 'plasma', 'inferno', 'emerald']
+        && data.unlockedSkins is list
+        && data.unlockedSkins.size() >= 1 && data.unlockedSkins.size() <= 10
+        && data.unlockedSkins.hasOnly(['classic', 'plasma', 'inferno', 'emerald'])
+        && data.unlockedAchievements is list
+        && data.unlockedAchievements.size() <= 20
+        && (data.unlockedAchievements.size() == 0 || data.unlockedAchievements[0] is string)
+        && isValidSettings(data.settings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'userId',
+          'displayName',
+          'score',
+          'levelReached',
+          'difficulty',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'displayName',
+          'score',
+          'levelReached',
+          'difficulty',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48
+        && data.score is int && data.score >= 0 && data.score <= 10000000
+        && data.levelReached is int && data.levelReached >= 1 && data.levelReached <= 100
+        && data.difficulty is string && data.difficulty in ['rookie', 'classic', 'master']
+        && data.isPublic is bool && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Owner-only Cloud Save Profile
+    match /userSaves/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserSave(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserSave(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'highScore',
+          'highestLevel',
+          'credits',
+          'totalBricksBroken',
+          'totalGamesPlayed',
+          'totalPowerUpsCaught',
+          'maxCombo',
+          'equippedSkin',
+          'unlockedSkins',
+          'unlockedAchievements',
+          'settings',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+    }
+
+    // Global Arcade Leaderboard
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && existing().isPublic == true;
+      allow list: if resource.data.isPublic == true;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'score',
+          'levelReached',
+          'difficulty',
+          'isPublic',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+    }
+  }
+}
